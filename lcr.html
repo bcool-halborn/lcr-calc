@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Stablecoin LCR Proxy Calculator</title>
+<style>
+:root { font-family: system-ui, Segoe UI, Arial; }
+body { margin:20px; color:#111; }
+h1 { font-size:20px; margin-bottom:6px; }
+.sub { font-size:13px; color:#555; margin-bottom:16px; }
+.grid { display:grid; grid-template-columns:1.5fr 1fr; gap:18px; }
+.card { border:1px solid #ddd; border-radius:12px; padding:14px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th, td { border-bottom:1px solid #eee; padding:6px; }
+th { text-align:left; font-size:12px; }
+input, select { width:100%; padding:6px; border:1px solid #ccc; border-radius:8px; font-size:12px; }
+.num { text-align:right; }
+.val { font-size:18px; font-weight:600; margin-top:4px; }
+.ok { color:#0a6b2b; }
+.warn { color:#8a4b00; }
+.bad { color:#8a1f1f; }
+.small { font-size:12px; color:#666; }
+button { padding:6px 10px; border:1px solid #ccc; background:#fff; border-radius:8px; cursor:pointer; font-size:12px; }
+</style>
+</head>
+<body>
+
+<h1>Stablecoin LCR Proxy Calculator</h1>
+<p class="sub">30 day liquidity stress model aligned to Basel LCR principles.</p>
+
+<div class="grid">
+
+<div class="card">
+<h2>Reserve Inputs (HQLA Assessment)</h2>
+<button onclick="addRow()">Add Line</button>
+
+<table id="assetTable">
+<thead>
+<tr>
+<th>Include</th>
+<th>Category</th>
+<th class="num">Amount</th>
+<th class="num">Haircut</th>
+<th class="num">HQLA Adj</th>
+<th></th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+</div>
+
+<div class="card">
+<h2>Stress & Summary</h2>
+
+<label>Tokens Outstanding (USD)</label>
+<input id="tokens" type="number" value="0"/>
+
+<label>Redemption Stress Rate</label>
+<select id="stress">
+<option value="0.10">10% Mild</option>
+<option value="0.25" selected>25% Moderate</option>
+<option value="0.40">40% Severe</option>
+<option value="0.60">60% Extreme</option>
+</select>
+
+<div style="margin-top:10px;">
+<div class="small">Total HQLA</div>
+<div id="hqlatotal" class="val">$0</div>
+
+<div class="small">Net 30d Outflows</div>
+<div id="outflows" class="val">$0</div>
+
+<div class="small">LCR Proxy</div>
+<div id="lcr" class="val">—</div>
+<div id="band" class="small"></div>
+</div>
+
+</div>
+</div>
+
+<script>
+
+let rows = [
+{ id:crypto.randomUUID(), include:true, cat:"Cash", amount:0, haircut:0 },
+{ id:crypto.randomUUID(), include:true, cat:"T-Bills <3m", amount:0, haircut:0 },
+{ id:crypto.randomUUID(), include:true, cat:"Gov MMF", amount:0, haircut:0.10 },
+{ id:crypto.randomUUID(), include:true, cat:"Credit", amount:0, haircut:0.50 },
+{ id:crypto.randomUUID(), include:true, cat:"Crypto", amount:0, haircut:1.00 }
+];
+
+function addRow(){
+rows.push({ id:crypto.randomUUID(), include:true, cat:"Custom", amount:0, haircut:0.50 });
+render();
+}
+
+function render(){
+const tbody=document.querySelector("#assetTable tbody");
+tbody.innerHTML=rows.map(r=>{
+return `
+<tr>
+<td><input type="checkbox" ${r.include?"checked":""} onchange="update('${r.id}','include',this.checked)"/></td>
+<td><input value="${r.cat}" onchange="update('${r.id}','cat',this.value)"/></td>
+<td><input type="number" value="${r.amount}" onchange="update('${r.id}','amount',Number(this.value))"/></td>
+<td><input type="number" step="0.01" value="${r.haircut}" onchange="update('${r.id}','haircut',Number(this.value))"/></td>
+<td class="num">${(r.include ? r.amount*(1-r.haircut) : 0).toFixed(2)}</td>
+<td><button onclick="removeRow('${r.id}')">X</button></td>
+</tr>
+`;
+}).join("");
+
+recalc();
+}
+
+function update(id,field,value){
+let r=rows.find(x=>x.id===id);
+r[field]=value;
+render();
+}
+
+function removeRow(id){
+rows=rows.filter(r=>r.id!==id);
+render();
+}
+
+function recalc(){
+let hql=0;
+rows.forEach(r=>{
+if(r.include) hql+=r.amount*(1-r.haircut);
+});
+
+let tokens=Number(document.getElementById("tokens").value);
+let stress=Number(document.getElementById("stress").value);
+let outflows=tokens*stress;
+let lcr= outflows>0 ? hql/outflows : null;
+
+document.getElementById("hqlatotal").innerText="$"+hql.toFixed(2);
+document.getElementById("outflows").innerText="$"+outflows.toFixed(2);
+
+if(lcr!==null){
+document.getElementById("lcr").innerText=lcr.toFixed(3);
+if(lcr>=1) document.getElementById("band").innerText="Adequate";
+else if(lcr>=0.8) document.getElementById("band").innerText="Monitor";
+else document.getElementById("band").innerText="Weak";
+}
+}
+
+document.getElementById("tokens").addEventListener("input",recalc);
+document.getElementById("stress").addEventListener("change",recalc);
+
+render();
+
+</script>
+</body>
+</html>
